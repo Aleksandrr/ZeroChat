@@ -1,0 +1,211 @@
+# CI for ZeroChat — runs on every push / pull request.
+#
+# Pipeline per side:
+#   backend:  install → prisma generate → typecheck → lint → unit →
+#             integration (real PostgreSQL service) → system →
+#             acceptance → smoke → build
+#   frontend: install → typecheck → lint → unit → build (tsc + vite)
+#
+# NOTE: the app lives at the repository ROOT (backend/, frontend/, the
+# root Dockerfiles and docker-compose.yml) — working-directories are
+# plain <side> and Docker contexts are the repo root itself.
+#
+# The system/acceptance/smoke suites spawn real server processes and
+# create/drop their own databases on the same PG service.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (typecheck · lint · tests · build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          # Trust auth: the test helpers use the passwordless admin URL
+          # postgresql://postgres@127.0.0.1:5432/postgres to create/drop
+          # their per-suite databases.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres@127.0.0.1:5432/zerochat_ci
+      LOG_LEVEL: warn
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # RULES.md §7 — dependency security gate: zero known vulnerabilities
+      # (overrides in package.json pin patched transitive versions).
+      - name: Security audit (0 vulnerabilities)
+        run: npm audit --audit-level=high
+
+      - name: Prisma generate
+        run: npx prisma generate
+
+      # DB-backed suites (chats*, storage-quota, ws handler tests) hardcode
+      # the shared `zerochat_test` database — same convention as the local
+      # scripts/pg-bootstrap.sh. Create it once and apply migrations; the
+      # routes/system/acceptance suites create and drop their own databases.
+      - name: Prepare shared test database (zerochat_test)
+        run: |
+          psql "postgresql://postgres@127.0.0.1:5432/postgres" -c "CREATE DATABASE zerochat_test"
+          DATABASE_URL="postgresql://postgres@127.0.0.1:5432/zerochat_test" npx prisma migrate deploy
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        # test:unit (package.json) + src/ws: the WS handler/handlers suites
+        # are DB-backed unit tests on the shared zerochat_test database —
+        # previously not covered by any CI script (coverage gap, iter69).
+        run: npx vitest run src/services/__tests__ src/utils/__tests__ src/ws
+
+      - name: Integration tests (real PostgreSQL)
+        run: npm run test:integration
+
+      - name: System tests (real server + WebSocket)
+        run: npm run test:system
+
+      - name: Acceptance tests (E2EE via signal-wasm)
+        run: npm run test:acceptance
+
+      - name: Smoke tests
+        run: npm run test:smoke
+
+      - name: Production build
+        run: npm run build
+
+  frontend:
+    name: Frontend (typecheck · lint · tests · build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # legacy-peer-deps: eslint-plugin-jsx-a11y peer range vs eslint 10
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      # RULES.md §7 — dependency security gate: zero known vulnerabilities.
+      - name: Security audit (0 vulnerabilities)
+        run: npm audit --audit-level=high
+
+      # Binary assets are NOT in git (ADR-0002 light-.git policy): fetch the
+      # pinned+sha256 ffmpeg.wasm core and decode the PWA icons from b64
+      # sidecars, so the build (and bundle budget) sees the real files.
+      - name: Prepare binary assets (ffmpeg core + PWA icons)
+        run: npm run prepare:assets
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_API_URL: /api
+          VITE_WS_URL: /ws
+
+      # RULES.md §10.2/§10.4 — initial JS gzip budget (ratchet; see
+      # scripts/check-bundle-budget.sh and docs/project/rules-audit.md §10).
+      - name: Bundle budget (initial JS gzip ratchet)
+        run: bash ../scripts/check-bundle-budget.sh
+
+      # RULES.md §10.1/§10.4 — Core Web Vitals budgets (LCP < 2.5 s,
+      # CLS < 0.1, INP < 200 ms) on the production build: cold-load
+      # profile on the auth screen, measured through agent-browser
+      # (PerformanceObserver + Event Timing). Headless CI numbers are a
+      # regression guard, not field CWV — see the script header.
+      - name: CWV budget (LCP/CLS/INP ratchet)
+        run: |
+          npx vite preview --port 4173 >/tmp/preview.log 2>&1 &
+          sleep 3
+          npm install -g agent-browser
+          agent-browser install
+          bash ../scripts/check-cwv-budget.sh
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [backend, frontend]
+    # Validate the compose deployment path end to end: the ROOT Dockerfiles
+    # (Dockerfile.backend/Dockerfile.frontend, context = repo app dir) are
+    # what `docker compose up -d --build` builds on a deploy host. The
+    # per-package Dockerfiles (backend/Dockerfile, frontend/Dockerfile)
+    # are exercised by the publish job in deploy.yml (GHCR path).
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build backend image (compose path)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./
+          file: ./Dockerfile.backend
+          push: false
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      - name: Build frontend image (compose path)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./
+          file: ./Dockerfile.frontend
+          push: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max

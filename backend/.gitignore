@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+coverage/
+uploads/
+
+# DAST runtime artifacts (scripts/dast/): sweep logs and the throwaway
+# server process files never belong in git.
+scripts/dast/results-*.log
+scripts/dast/dast-results-*.json
+scripts/dast/server.log
+scripts/dast/server.pid

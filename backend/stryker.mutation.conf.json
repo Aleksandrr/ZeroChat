@@ -1,0 +1,27 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker-js/master/packages/api/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "coverageAnalysis": "perTest",
+  "concurrency": 2,
+  "reporters": ["clear-text", "json"],
+  "mutate": [
+    "src/utils/password.ts",
+    "src/utils/jwt.ts",
+    "src/utils/crypto-at-rest.ts",
+    "src/utils/sanitize.ts",
+    "src/utils/login-guard.ts",
+    "src/services/crypto-utils.ts",
+    "src/services/backup-codes.ts",
+    "src/services/avatar-at-rest.ts",
+    "src/services/avatar-validation.ts",
+    "src/routes/keys-helpers.ts"
+  ],
+  "vitest": {
+    "configFile": "vitest.mutation.config.ts"
+  },
+  "timeoutMS": 30000,
+  "dryRunTimeoutMinutes": 5,
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true,
+  "allowConsoleColors": true
+}

@@ -1,0 +1,40 @@
+# ============================================================================
+# ZeroChat frontend — RUNTIME image from PREBUILT artifacts (deploy archive)
+#
+# Use this Dockerfile when you already have frontend/dist built (e.g. the
+# deploy archive shipped with the release). Build context must contain:
+#   frontend/dist                   — built static SPA
+#   frontend/nginx.conf.template    — BASE_PATH-aware nginx config template
+#   frontend/docker-entrypoint.sh   — renders the template, starts nginx
+#
+# For building from SOURCE use Dockerfile.frontend instead.
+# ============================================================================
+
+# nginx-unprivileged: образ с user 101 по умолчанию, pid в /tmp и
+# прослушиванием 8080 — соответствует §7.5 (non-root, least privilege).
+FROM nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
+
+# BASE_PATH is normalized and substituted into the template at container
+# start (see frontend/docker-entrypoint.sh). NOTE: sub-path deployments
+# additionally require the bundle itself to be built with
+# VITE_BASE_PATH=<prefix> — rebuild from source in that case.
+ENV BASE_PATH=/
+
+COPY frontend/nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY frontend/docker-entrypoint.sh /docker-entrypoint.sh
+COPY frontend/dist /usr/share/nginx/html
+
+# Наш entrypoint рендерит шаблон в conf.d — гарантируем записываемость
+# для непривилегированного пользователя (101 = nginx в этом образе).
+RUN chmod +x /docker-entrypoint.sh \
+  && mkdir -p /etc/nginx/conf.d \
+  && chown -R 101:101 /etc/nginx/conf.d /usr/share/nginx/html
+
+USER 101
+
+# SPA-корень отвечает 200 — живость nginx-контейнера.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO /dev/null http://127.0.0.1:8080/ || exit 1
+
+ENTRYPOINT ["/docker-entrypoint.sh"]
+EXPOSE 8080

@@ -1,0 +1,39 @@
+# LiveKit SFU — конфигурация звонков ZeroChat (self-hosted).
+#
+# Монтируется в контейнер livekit (docker-compose.yml).
+# API-ключ/секрет НЕ хранятся тут — приходят через переменную
+# окружения LIVEKIT_KEYS (см. compose), чтобы секрет не попадал в репозиторий.
+#
+# Документация всех опций: https://docs.livekit.io/server/config/
+# Проверка конфига локально:  livekit-server --config deploy/livekit.yaml --help
+
+# Signal-порт (WS/HTTP) — сюда подключаются браузеры по ws(s)://host:7880.
+# Рекомендуется терминировать TLS на nginx/reverse-proxy и проксировать сюда.
+port: 7880
+bind_addresses:
+  - ""
+
+rtc:
+  # TCP-fallback медиа (клиенты за udp-блокирующими сетями)
+  tcp_port: 7881
+  # UDP-диапазон медиа — должен совпадать с опубликованным в compose
+  # (LIVEKIT_UDP_PORT_RANGE, по умолчанию 50000-50100). Расширять —
+  # только синхронно с маппингом портов в docker-compose.yml.
+  port_range_start: 50000
+  port_range_end: 50100
+  # За NAT/облаком: SFU сам узнаёт внешний адрес (STUN) и анонсирует его.
+  # Для LAN-only инсталляций можно отключить.
+  use_external_ip: true
+
+# TURN для максимальной совместимости ( restrictive corporate firewalls).
+# Включать только с готовым TLS-сертификатом на выделенном домене.
+turn:
+  enabled: false
+  # domain: turn.example.com
+  # cert_file: /etc/livekit/certs/turn.crt
+  # key_file: /etc/livekit/certs/turn.key
+  # tls_port: 5349
+  # udp_port: 3478
+
+# Отключаем лишнее для минимальной инсталляции чата:
+# recording/egress/ingress не используются.

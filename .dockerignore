@@ -1,0 +1,29 @@
+# Root .dockerignore — applies to SOURCE builds (Dockerfile.backend /
+# Dockerfile.frontend) whose context is the repository root.
+#
+# dist/ and node_modules/ are (re)built inside the image stages, so the
+# local copies are excluded to keep the context small and deterministic.
+# The RUNTIME images (Dockerfile.*.runtime) ship their own per-Dockerfile
+# ignore files because they DO copy prebuilt dist/ payloads.
+#
+# Secrets must never enter a build context — even a COPY-less stage can
+# leak them through build logs or cache probing.
+
+.env
+.env.*
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+pg/
+pgdata/
+*.tar.gz
+*.tar.gz.tmp
+*.bundle
+.DS_Store
+Thumbs.db
+docs/
+worklog.md
+zerochat-archives/

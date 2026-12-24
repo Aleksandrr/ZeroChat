@@ -1,0 +1,54 @@
+# ============================================================================
+# ZeroChat backend — RUNTIME image from PREBUILT artifacts (deploy archive)
+#
+# Use this Dockerfile when you already have backend/dist compiled (e.g. the
+# deploy archive shipped with the release) and do not want a full source
+# build. Build context must contain:
+#   backend/dist                    — compiled server (plain `node` ESM)
+#   backend/prisma/                 — schema + migrations
+#   backend/prisma.config.ts
+#   backend/package.json + package-lock.json
+#
+# For building from SOURCE use Dockerfile.backend instead.
+# ============================================================================
+
+FROM node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
+WORKDIR /app
+ENV NODE_ENV=production
+
+# Production dependencies only. prom-client / pino / ws live in
+# "dependencies" since v1.1 — plain `node dist/server.js` has everything.
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --omit=dev
+
+# prisma CLI (devDependency in the source repo) for `migrate deploy` at start
+RUN npm install -g prisma@7.9.1
+
+# Schema + client generation. DATABASE_URL placeholder: the generator never
+# connects; prisma.config.ts also carries a fallback for the same purpose.
+COPY backend/prisma ./prisma
+COPY backend/prisma.config.ts ./
+ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/zerochat
+RUN npx prisma generate
+
+# Compiled server (plain Node ESM — no tsx needed)
+COPY backend/dist ./dist
+
+# Media relay blob store (owner directive 2026-09-19: transit, not
+# storage). Named volume mounts here; must be writable by the non-root
+# user below.
+RUN mkdir -p /data/media && chown node:node /data/media
+VOLUME ["/data/media"]
+
+# Non-root user
+USER node
+
+EXPOSE 3001
+
+# Живость API: /api/health отвечает 200 (node 24 имеет глобальный fetch;
+# curl/wget в slim-образе отсутствуют).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Apply migrations, then start the API server.
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]

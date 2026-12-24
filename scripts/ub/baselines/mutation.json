@@ -1,0 +1,35 @@
+{
+  "measuredAt": "2026-11-01",
+  "iteration": "iter68-fe-debt-baseline",
+  "targets": {
+    "backend": {
+      "files": {
+        "src/routes/keys-helpers.ts": 100,
+        "src/services/avatar-at-rest.ts": 90.5,
+        "src/services/avatar-validation.ts": 90.5,
+        "src/services/backup-codes.ts": 95,
+        "src/utils/jwt.ts": 93.1,
+        "src/utils/login-guard.ts": 92.6,
+        "src/utils/password.ts": 92,
+        "src/services/crypto-utils.ts": 100,
+        "src/utils/crypto-at-rest.ts": 94.5,
+        "src/utils/sanitize.ts": 88.9
+      }
+    },
+    "frontend": {
+      "files": {
+        "src/lib/signal/core/double-ratchet.ts": 90.1,
+        "src/lib/signal/core/kyber.ts": 95.6,
+        "src/lib/signal/core/pqxdh.ts": 97.2,
+        "src/lib/signal/core/x3dh.ts": 82.2,
+        "src/lib/signal/signal-crypto.ts": 44.2,
+        "src/lib/signal/signal-skdm.ts": 72.4,
+        "src/lib/signal/utils/bundle-converter.ts": 94.7,
+        "src/lib/signal/safety-number.ts": 89.6,
+        "src/lib/signal/storage/keystore.ts": 75,
+        "src/lib/signal/utils/crypto.ts": 87.8
+      }
+    }
+  },
+  "note": "Рэтчет covered score = (killed+timeout)/(killed+timeout+survived) по файлу — только вверх (послабление L3). no-cov не штрафует: DB/wasm-обвязки покрыты интеграцией/E2E вне быстрого скоупа, их очередь — реестр плана 007. #67: kill the survivors (бэ 89.6% / фе 77.3% covered). #68 (директива «Занимаемся fe-долгом»): фе 81.2% covered (+90 тестов; skdm 0→72.4 после DEADLOCK-фикса, bundle-converter 0→94.7, pqxdh →97.2, signal-crypto →44.2, x3dh →82.2, kyber →95.6); бэ 92.7% (avatar-validation 78.5→90.5 при том же скоупе тестов — свежие транзитивные версии zod/vitest)."
+}

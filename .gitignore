@@ -1,0 +1,34 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+coverage/
+# ub-mode: сгенерированные отчёты ворот (Прил. Д) не коммитятся
+scripts/ub/reports/
+qa/zap/out/
+.stryker-tmp/
+backend/reports/
+frontend/reports/
+
+# Binary assets materialised by `npm run prepare:assets` (frontend/scripts/):
+# ffmpeg core is fetched pinned+checksummed, icons decoded from .b64 sidecars.
+# See ADR-0002 (light .git — no binary blobs in history).
+frontend/public/ffmpeg/esm/
+frontend/public/icons/*.png
+frontend/favicon.ico
+
+# iter74: кэши публикации и локальные хранилища — не коммитятся
+/.payload-cache/
+/.release-store/
+/download/
+/upload/
+/skills/
+/pg/
+/pg-root/
+/bin/
+/zerochat-review/
+/.attic/
+/.livekit-dev-creds
+
+# iter75: артефакты CI-релиза (scripts/ci-release.sh) — только в GitHub Release
+/dist-release/

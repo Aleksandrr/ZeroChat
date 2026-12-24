@@ -1,0 +1,9 @@
+{
+  "duplicationPercent": 2.84,
+  "measuredAt": "2026-10-27",
+  "iteration": "iter64-baseline",
+  "clones": 105,
+  "duplicatedLines": 2706,
+  "totalLines": 95344,
+  "note": "Рэтчет: доля дубликации может только уменьшаться (jscpd, min-tokens 70). Базлайн iter64, после вычистки воскрешённых мёртвых файлов. Послабление — L3."
+}

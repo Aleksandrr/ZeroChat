@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker-js/master/packages/api/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "coverageAnalysis": "perTest",
+  "concurrency": 2,
+  "reporters": ["clear-text", "json"],
+  "mutate": [
+    "src/lib/signal/core/*.ts",
+    "src/lib/signal/utils/*.ts",
+    "src/lib/signal/safety-number.ts",
+    "src/lib/signal/signal-crypto.ts",
+    "src/lib/signal/signal-skdm.ts",
+    "src/lib/signal/storage/keystore.ts"
+  ],
+  "vitest": {
+    "configFile": "vitest.mutation.config.ts"
+  },
+  "timeoutMS": 30000,
+  "dryRunTimeoutMinutes": 5,
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true,
+  "allowConsoleColors": true
+}

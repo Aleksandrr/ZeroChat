@@ -1,0 +1,74 @@
+# ============================================================================
+# ZeroChat backend — SOURCE build
+#
+# Builds the TypeScript server into plain Node ESM (NodeNext — imports
+# carry explicit .js extensions, so `node dist/server.js` just works;
+# no tsx runtime needed). Multi-stage: the final image carries only
+# production dependencies + the compiled dist.
+#
+# Build context: repository root (contains backend/).
+# For building from PREBUILT dist use Dockerfile.backend.runtime.
+# ============================================================================
+
+FROM node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6 AS build
+WORKDIR /app
+
+# openssl: required by Prisma engines on slim images
+RUN apt-get update -qq && apt-get install -y -qq openssl \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY backend/package.json backend/package-lock.json ./
+# --legacy-peer-deps: the dev-tree (prisma studio -> radix) peers on react,
+# which npm's ci validation demands from the lock ("Missing: react@19.3.1")
+# on some npm versions — same flag the frontend builds use project-wide.
+RUN npm ci --legacy-peer-deps
+
+# Client generation never connects — a placeholder URL keeps it happy
+# (prisma.config.ts also carries a fallback for the same purpose).
+COPY backend/prisma ./prisma
+COPY backend/prisma.config.ts ./
+ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/zerochat
+RUN npx prisma generate
+
+COPY backend/tsconfig.json ./
+COPY backend/src ./src
+RUN npm run build
+
+# ------------------------------------------------------------- runtime ----
+FROM node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
+WORKDIR /app
+ENV NODE_ENV=production
+
+# prom-client / pino / ws live in "dependencies" — plain `node` has them.
+# --legacy-peer-deps: npm ci --omit=dev hits an npm validation bug where
+# peer deps of omitted dev-tree packages (prisma studio -> radix -> react)
+# are demanded from the lock ("Missing: react@19.3.1 from lock file").
+COPY backend/package.json backend/package-lock.json ./
+# prisma CLI is a PRODUCTION dependency (package.json): the container start
+# command runs `prisma migrate deploy` and prisma.config.ts loads
+# 'prisma/config' — both need the package in /app/node_modules.
+RUN npm ci --omit=dev --legacy-peer-deps
+
+COPY backend/prisma ./prisma
+COPY backend/prisma.config.ts ./
+ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/zerochat
+RUN npx prisma generate
+
+COPY --from=build /app/dist ./dist
+
+# Media relay blob store (owner directive 2026-09-19: transit, not
+# storage). Named volume mounts here; must be writable by the non-root
+# user below.
+RUN mkdir -p /data/media && chown node:node /data/media
+VOLUME ["/data/media"]
+
+USER node
+EXPOSE 3001
+
+# Живость API: /api/health отвечает 200 (node 24 имеет глобальный fetch;
+# curl/wget в slim-образе отсутствуют).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Apply migrations, then start the API server.
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]

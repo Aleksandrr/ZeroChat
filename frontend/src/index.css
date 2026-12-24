@@ -1,0 +1,286 @@
+@import "tailwindcss";
+/* Анимации входа/выхода Radix-примитивов (animate-in/out, fade-*, zoom-*,
+ * slide-*). tailwindcss-animate был плагином TW3 и умер вместе с
+ * tailwind.config.js при миграции на TW4 — tw-animate-css является его
+ * поддерживаемым преемником для CSS-first конфигурации. */
+@import "tw-animate-css";
+
+/* Тёмная тема переключается КЛАССОМ .dark (next-themes, attribute="class").
+ * Без этой строки TW4 компилирует dark: в prefers-color-scheme media —
+ * ручной выбор темы расходился бы с системным (регрессия миграции TW3→TW4). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-background: hsl(0 0% 100%);
+  --color-foreground: hsl(222.2 84% 4.9%);
+
+  --color-card: hsl(0 0% 100%);
+  --color-card-foreground: hsl(222.2 84% 4.9%);
+  --color-popover: hsl(0 0% 100%);
+  --color-popover-foreground: hsl(222.2 84% 4.9%);
+
+  --color-primary: hsl(221.2 83.2% 53.3%);
+  --color-primary-foreground: hsl(210 40% 98%);
+  --color-secondary: hsl(210 40% 96%);
+  --color-secondary-foreground: hsl(222.2 84% 4.9%);
+
+  --color-muted: hsl(210 40% 96%);
+  --color-muted-foreground: hsl(215.4 16.3% 46.9%);
+  --color-accent: hsl(210 40% 96%);
+  --color-accent-foreground: hsl(222.2 84% 4.9%);
+
+  --color-destructive: hsl(0 72% 46%);
+  --color-destructive-foreground: hsl(210 40% 98%);
+
+  /* Предупреждение/избранное (план 005, фаза B2; §6.2). Amber-800-подобный
+   * в light — 5.5:1 на белом (WCAG AA, scripts/check-warning-contrast.py);
+   * amber-400-подобный в dark — 11.8:1 на фоне. Текстовые пары на подложке
+   * — только /10 (4.8:1); /15+/20 — декоративные заливки без текста. */
+  --color-warning: hsl(32 95% 32%);
+  --color-warning-foreground: hsl(210 40% 98%);
+
+  /* Успех/выполнение требований (§6.2: один смысл — один токен).
+   * green-700 в light — контраст на белом 5.0:1 (WCAG AA для мелкого
+   * текста); green-400 в dark — на тёмном фоне. */
+  --color-success: hsl(142 72% 29%);
+
+  /* Видео-поверхность (экраны звонков, план 005 фаза F; §6.2). Фон звонка
+   * всегда чёрный — НЕ зависит от темы, — поэтому значения фиксированы в
+   * обоих режимах и НЕ переопределяются в .dark. Яркие акценты рассчитаны
+   * на чёрный (scripts/check-warning-contrast.py: speaking 9.2:1 текст /
+   * muted 7.0:1 иконка / warning 11.8:1). */
+  --color-video-speaking: hsl(142 72% 45%);
+  --color-video-muted: hsl(0 84% 68%);
+  --color-video-warning: hsl(43 96% 62%);
+
+  --color-border: hsl(214.3 31.8% 91.4%);
+  --color-input: hsl(214.3 31.8% 91.4%);
+  --color-ring: hsl(221.2 83.2% 53.3%);
+
+  --color-chart-1: hsl(12 76% 61%);
+  --color-chart-2: hsl(173 58% 39%);
+  --color-chart-3: hsl(197 37% 24%);
+  --color-chart-4: hsl(43 74% 66%);
+  --color-chart-5: hsl(27 87% 67%);
+
+  /* Полная шкала радиусов (план 005, фаза B1; §6.2 — один смысл = один
+   * токен). Правило употребления:
+   *   full — аватары, круглые иконки-кнопки, статус-точки;
+   *   xs   — квадратные иконки-кнопки в углах (закрытие диалога/шита);
+   *   sm   — бейджи, пункты меню;
+   *   md   — инпуты, кнопки, строки списков;
+   *   lg   — карточки, диалоги, поповеры, дропдауны, плавающие панели;
+   *   xl/2xl — бабблы сообщений и композер. */
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+
+  /* Брейкпоинты проекта (порт из мёртвого tailwind.config.js — TW4 их
+   * игнорировал без @config, вся адаптивность молча уехала на дефолты
+   * 40/48/64/80rem). Смартфон-ориентированная сетка: sm=475 (телефон),
+   * md=640 (large-фон), lg=768 (планшет = десктоп-лейаут), xl=1024. */
+  --breakpoint-xs: 320px;
+  --breakpoint-sm: 475px;
+  --breakpoint-md: 640px;
+  --breakpoint-lg: 768px;
+  --breakpoint-xl: 1024px;
+  --breakpoint-2xl: 1280px;
+
+  --transition-duration: 300ms;
+  --transition-timing: ease-in-out;
+}
+
+/* Safe-area для телефонов с «челкой»/жестовой полосой. Было плагином
+ * tailwindcss-safe-area (TW3, мёртв без @config) — теперь нативные
+ * TW4-утилиты. */
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility px-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Dark mode theme - Gray tones */
+.dark {
+  --color-background: hsl(240 10% 3.9%);
+  --color-foreground: hsl(0 0% 98%);
+
+  --color-card: hsl(240 10% 3.9%);
+  --color-card-foreground: hsl(0 0% 98%);
+  --color-popover: hsl(240 10% 3.9%);
+  --color-popover-foreground: hsl(0 0% 98%);
+
+  --color-primary: hsl(0 0% 98%);
+  --color-primary-foreground: hsl(240 10% 3.9%);
+  --color-secondary: hsl(240 3.7% 15.9%);
+  --color-secondary-foreground: hsl(0 0% 98%);
+
+  --color-muted: hsl(240 3.7% 15.9%);
+  --color-muted-foreground: hsl(240 5% 64.9%);
+  --color-accent: hsl(240 3.7% 15.9%);
+  --color-accent-foreground: hsl(0 0% 98%);
+
+  /* Деструктив-заливки в dark: яркий красный + ТЁМНЫЙ текст (5.5:1);
+   * светлый режим — классический белый на тёмном красном (5.6:1). */
+  --color-destructive: hsl(0 72% 62%);
+  --color-destructive-foreground: hsl(240 10% 3.9%);
+  --color-success: hsl(142 69% 58%);
+  --color-warning: hsl(43 96% 62%);
+  --color-warning-foreground: hsl(240 10% 3.9%);
+
+  --color-border: hsl(240 3.7% 15.9%);
+  --color-input: hsl(240 3.7% 15.9%);
+  --color-ring: hsl(240 4.9% 83.9%);
+
+  --color-chart-1: hsl(220 70% 50%);
+  --color-chart-2: hsl(160 60% 45%);
+  --color-chart-3: hsl(30 80% 55%);
+  --color-chart-4: hsl(280 65% 60%);
+  --color-chart-5: hsl(340 75% 55%);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    /* Плавный переход между темами — только на корневых слоях */
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-feature-settings: "rlig" 1, "calt" 1;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  /* Глобальный transition на ВСЕХ элементах (*) — анти-паттерн
+   * производительности (принудительный style-recalc на каждый hover
+   * всего DOM) — удалён при почке TW4-регрессий (итерация #43).
+   * Плавность конкретных элементов задаётся их собственными
+   * transition-colors/transition-transform утилитами. */
+}
+
+ @layer components {
+   /* Исправление для Radix ScrollArea - предотвращаем expansion из-за table layout */
+   [data-radix-scroll-area-viewport] > div {
+     display: block !important;
+     min-width: 0 !important;
+     width: 100% !important;
+   }
+
+   /* Стили для чат-бабллов */
+   .chat-bubble {
+     @apply px-4 py-2 rounded-2xl w-full min-w-0;
+     word-wrap: break-word;
+     overflow-wrap: break-word;
+     white-space: normal;
+   }
+
+  .chat-bubble-own {
+    @apply bg-primary text-primary-foreground rounded-br-md;
+  }
+
+  .chat-bubble-other {
+    @apply bg-muted text-foreground rounded-bl-md;
+  }
+
+  /* Стили для скроллбара */
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
+    border-radius: 3px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--color-muted-foreground) 50%, transparent);
+  }
+
+  /* Анимации */
+  @keyframes slideIn {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-slide-in {
+    animation: slideIn 0.3s ease-out;
+    will-change: transform, opacity;
+  }
+
+  /* Анимация появления сообщений снизу */
+  @keyframes messageSlideIn {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-message {
+    animation: messageSlideIn 0.25s ease-out;
+    will-change: transform, opacity;
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .animate-fade-in {
+    animation: fadeIn 0.2s ease-out;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  .animate-pulse-dot {
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+
+  /* Shimmer animation for typing indicator */
+  @keyframes shimmer {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
+  .animate-shimmer {
+    animation: shimmer 1.5s infinite;
+  }
+}

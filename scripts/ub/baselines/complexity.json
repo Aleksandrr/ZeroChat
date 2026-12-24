@@ -1,0 +1,8 @@
+{
+  "maxComplexity": 78,
+  "measuredAt": "2026-10-27",
+  "iteration": "iter64-baseline",
+  "totalFunctions": 4799,
+  "debtOver10": 161,
+  "note": "Рэтчет: максимум может только уменьшаться. Долг >10 — реестр docs/plans/007-ub-mode-adoption.md. Новый код итерации — сразу <10 (RULES.md, Прил. Д)."
+}

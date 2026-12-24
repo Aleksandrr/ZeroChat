@@ -1,0 +1,16 @@
+# Per-Dockerfile ignore for the RUNTIME image (BuildKit picks
+# <Dockerfile-name>.dockerignore automatically when it exists).
+#
+# Unlike the root .dockerignore (source builds, where dist/ is rebuilt
+# inside the stages), the runtime image COPYs backend/dist and frontend/dist
+# from the context — so only secrets and junk are excluded here.
+
+.env
+.env.*
+**/.env
+**/.env.*
+**/node_modules
+.DS_Store
+Thumbs.db
+*.tar.gz
+*.bundle

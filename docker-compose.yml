@@ -1,0 +1,145 @@
+# ============================================================================
+# ZeroChat — full application stack, SOURCE build
+#
+# Builds both images from the TypeScript sources in this repository.
+# The deploy archive ships an equivalent compose file that points at the
+# RUNTIME Dockerfiles (prebuilt dist) — see scripts/make-release.sh.
+#
+# Usage:
+#   cp .env.docker.example .env   # then ./deploy.sh (generates secrets)
+#   docker compose up -d --build
+# ============================================================================
+
+name: zerochat
+
+services:
+  # ------------------------------------------------------------------ db ----
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-zerochat}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-zerochat}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    # Not exposed by default; uncomment to inspect from the host:
+    # ports:
+    #   - "5432:5432"
+
+  # -------------------------------------------------------------- backend ----
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-zerochat}
+      # All four secrets are fail-fast validated at boot
+      # (src/utils/secrets-check.ts): min 32 chars, salt = 32 hex.
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set — copy .env.docker.example to .env and edit it}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set — copy .env.docker.example to .env and edit it}
+      COOKIE_SECRET: ${COOKIE_SECRET:?COOKIE_SECRET must be set — copy .env.docker.example to .env and edit it}
+      ENCRYPTION_SALT: ${ENCRYPTION_SALT:?ENCRYPTION_SALT must be set (32 hex chars) — copy .env.docker.example to .env and edit it}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      REFRESH_TOKEN_EXPIRES_IN: ${REFRESH_TOKEN_EXPIRES_IN:-30d}
+      # CORS/CSRF allowlist. Comma-separated: localhost + LAN IPs are
+      # filled in automatically by deploy.sh (--set-origin to override);
+      # GET /api/health reports the parsed list as cors.origins.
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      # nginx forwards X-Forwarded-For — needed for correct per-IP rate limits
+      TRUST_PROXY: "1"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # ---- Invite-based registration (default: invite-only) ----
+      # 'invite': registration requires REGISTRATION_INVITE_CODE (deploy.sh
+      # generates + prints it; --rotate-invite rotates). 'open': anyone.
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-invite}
+      REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
+      # ---- Media relay (owner directive 2026-09-19) ----
+      # The server is a transit relay, NOT storage: blobs live here only
+      # until every participant device fetched them (or these TTLs).
+      MEDIA_STORAGE_PATH: /data/media
+      MEDIA_TTL_DAYS: ${MEDIA_TTL_DAYS:-30}
+      MEDIA_UNLINKED_TTL_HOURS: ${MEDIA_UNLINKED_TTL_HOURS:-24}
+      # ---- LiveKit calls (opt-in via the `calls` profile) ----
+      # Empty values keep the feature off (enabled = both key AND secret);
+      # the backend reports LIVEKIT_NOT_CONFIGURED until they are filled.
+      # The key/secret MUST match LIVEKIT_KEYS in the livekit service.
+      # LIVEKIT_URL must be reachable FROM THE BROWSER (ws://host:7880 for
+      # LAN dev, wss://… behind TLS in production) — not the docker-internal
+      # service name.
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://localhost:7880}
+      # REDIS_URL: redis://redis:6379   # optional: enable if you add Redis
+    volumes:
+      # Relay blob store — survives container rebuilds; swept by TTL.
+      - media_relay:/data/media
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ------------------------------------------------------------- frontend ----
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        # Keep in sync with FRONTEND_BASE_PATH below (asset URLs are baked
+        # at build time; nginx prefixes are applied at runtime).
+        VITE_BASE_PATH: ${FRONTEND_BASE_PATH:-/}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      # Consumed by the nginx entrypoint (location prefixes)
+      BASE_PATH: ${FRONTEND_BASE_PATH:-/}
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+
+  # ------------------------------------------------- livekit (opt-in) ----
+  # Group/1:1 calls SFU. Enable with:  docker compose --profile calls up -d
+  # The backend picks the credentials up from the same .env (LIVEKIT_API_KEY
+  # / LIVEKIT_API_SECRET must match LIVEKIT_KEYS below). Without this
+  # service (or without the credentials) calls return 503 — the rest of
+  # the messenger keeps working.
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    profiles: ["calls"]
+    command: --config /etc/livekit/livekit.yaml
+    volumes:
+      - ./deploy/livekit.yaml:/etc/livekit/livekit.yaml:ro
+    environment:
+      # "<key>: <secret>" — same values as LIVEKIT_API_KEY/SECRET for the
+      # backend (the server accepts a comma-separated list for rotation).
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    ports:
+      # Signal (WS/HTTP) — clients connect here via LIVEKIT_URL.
+      # Terminate TLS on a reverse proxy in production.
+      - "${LIVEKIT_PORT:-7880}:7880"
+      # TCP fallback + UDP media range (see deploy/livekit.yaml rtc section)
+      - "${LIVEKIT_TCP_PORT:-7881}:7881"
+      - "${LIVEKIT_UDP_PORT_RANGE:-50000-50100}:50000-50100/udp"
+
+volumes:
+  pgdata:
+  # E2EE media relay blobs (transit only — see backend MEDIA_TTL_DAYS)
+  media_relay:
